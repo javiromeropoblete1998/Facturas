@@ -79,6 +79,27 @@ details[open] summary::after{content:"–"}
 #loading{position:fixed;inset:0;background:#fff;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px}
 #loading .t{font-weight:700;font-size:19px;letter-spacing:.32em;color:var(--ink);text-transform:uppercase}
 #loading p{font-size:13px;color:var(--g3);max-width:300px}
+textarea{display:block;width:100%;font:inherit;font-size:16px;font-weight:300;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 0;outline:0;resize:none;-webkit-appearance:none;appearance:none}
+textarea:focus{border-bottom-color:var(--ink)}
+#cv-print{display:none}
+.pr1{display:grid;grid-template-columns:62mm 1fr;gap:0 8mm;color:#1a1a1a;font-size:9.5pt;line-height:1.4}
+.pr-side{border-right:1px solid #cfcfcf;padding-right:6mm}
+.pr-name b,.pr-name span{display:block;font-size:26pt;letter-spacing:.12em;line-height:1.05}
+.pr-name span{font-weight:300}
+.pr-sub{margin:4mm 0 6mm;font-weight:700;font-size:8pt;letter-spacing:.16em}
+.pr-sec{margin-bottom:5mm}
+.pr-sec h3{font-weight:700;font-size:8.5pt;letter-spacing:.2em;text-transform:uppercase;border-bottom:1.5px solid #1a1a1a;padding-bottom:1.5mm;margin-bottom:2.5mm}
+.pr-it{margin-bottom:2.5mm;break-inside:avoid}
+.pr-t{font-weight:700}
+.pr-f{color:#6b6b6b;font-size:8.5pt}
+.pr-d{white-space:pre-line}
+.pr-extra{break-before:page;column-count:2;column-gap:10mm;color:#1a1a1a;font-size:9pt;line-height:1.4}
+@media print{
+@page{size:A4;margin:14mm}
+body{padding:0;max-width:none}
+body>*:not(#cv-print){display:none!important}
+#cv-print{display:block}
+}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
@@ -151,9 +172,22 @@ details[open] summary::after{content:"–"}
   <input type="file" id="f-imp" accept="application/json,.json" class="hide">
 </section>
 
+<section id="v-cv" class="hide">
+  <h1 class="title"><span class="t">Currículum</span></h1>
+  <div id="cv-ed"></div>
+  <div style="margin-top:26px">
+    <button class="btn" id="cv-pdf" type="button">Descargar PDF</button>
+    <button class="btn ghost" id="cv-imp" type="button">Cargar datos (JSON)</button>
+  </div>
+  <p class="hint">El PDF se genera con la función de imprimir de tu navegador: elige «Guardar como PDF». Si no sale, abre la app en el navegador.</p>
+  <input type="file" id="cv-file" accept="application/json,.json" class="hide">
+</section>
+<div id="cv-print"></div>
+
 <nav>
   <button data-v="new" class="on">Nueva</button>
   <button data-v="hist">Historial</button>
+  <button data-v="cv">CV</button>
   <button data-v="set">Ajustes</button>
 </nav>
 
@@ -543,12 +577,109 @@ $('#f-imp').addEventListener('change',async e=>{
   e.target.value='';
 });
 
+/* ---------- currículum ---------- */
+let cvDoc=null,cvd=null,cvT=null;
+const CV_G=[['lateral','Barra lateral'],['principal','Cuerpo principal'],['extra','Página 2']];
+const cvBlank=()=>({nombre:'',apellido:'',sub:'',lateral:[],principal:[],extra:[]});
+function cvNorm(d){
+  const o=cvBlank();d=d||{};
+  o.nombre=String(d.nombre||'');o.apellido=String(d.apellido||'');o.sub=String(d.sub||'');
+  CV_G.forEach(([g])=>{o[g]=(Array.isArray(d[g])?d[g]:[]).map(s=>({id:s.id||uid(),titulo:String(s.titulo||''),items:(Array.isArray(s.items)?s.items:[]).map(i=>({id:i.id||uid(),t:String(i.t||''),s:String(i.s||''),f:String(i.f||''),d:String(i.d||'')}))}));});
+  return o;
+}
+cvd=cvBlank();
+const CV_SEED={"nombre":"JAVIER","apellido":"ROMERO","sub":"GRADUADO EN ENFERMERÍA\nPROFESOR FP Y ESO\nINSTRUCTOR SVB, SVI, SVA, PHTLS, AMLS.","lateral":[{"titulo":"CONTACTO","items":[{"t":"Teléfono","s":"","f":"","d":""},{"t":"Correo","s":"","f":"","d":""}]},{"titulo":"FORMACIÓN","items":[{"t":"Bachillerato","s":"Cristo Rey (Jaén)","f":"2014 - 2016","d":""},{"t":"Grado de Enfermería","s":"Universidad Católica de Murcia","f":"2016 - 2020","d":""},{"t":"Máster en Cuidados Críticos en Urgencias y Emergencias en Enfermería","s":"Universidad de Granada","f":"","d":""},{"t":"Máster en Formación del Profesorado en ESO, Bachillerato y FP.","s":"Universidad Internacional de La Rioja","f":"2026","d":""}]},{"titulo":"OTROS DATOS","items":[{"t":"Inglés B2","s":"Universidad de Cambridge","f":"","d":""},{"t":"Permiso de circulación B","s":"","f":"2016","d":""}]}],"principal":[{"titulo":"EXPERIENCIA LABORAL","items":[{"t":"Sanatorio Médico Quirúrgico Cristo Rey","s":"","f":"29 junio 2020 - 31 dic 2021","d":"Unidad de Urgencias generales."},{"t":"Servicio Andaluz de Salud · Complejo Hospitalario de Jaén","s":"","f":"16 julio 2020 - 15 septiembre 2020","d":"Unidad de urgencias generales y Neurotraumatológicas."},{"t":"Servicio Andaluz de Salud · CS Alcaudete","s":"","f":"23 octubre 2020 - 31 octubre 2020","d":"Servicio de Atención primaria."},{"t":"Agencia Pública Empresarial Alto Guadalquivir","s":"","f":"16 noviembre 2020 - 22 noviembre 2020","d":"Hospitalización de Medicina Interna."},{"t":"Servicio Andaluz de Salud · Complejo Hospitalario de Jaén","s":"","f":"23 noviembre 2020 - 30 abril 2021","d":"Unidad de Salud Mental.\nCirugía Traumatológica (Quirófano).\nUnidad de Radiodiagnóstico."},{"t":"Servicio Andaluz de Salud · Complejo Hospitalario de Jaén","s":"","f":"7 mayo 2021 - 31 octubre 2021","d":"Unidad de Oncología.\nUnidad de Radiodiagnóstico."},{"t":"Hospital Universitario “Joan XXIII” de Tarragona","s":"","f":"27 diciembre 2021 – 6 noviembre 2022","d":"Hospitalización Medicina Interna.\nHospitalización Cirugía General y digestiva.\nHospitalización Cirugía Vascular.\nHospitalización Cardiología."},{"t":"Servicio Andaluz de Salud · Complejo Hospitalario de Jaén","s":"","f":"8 noviembre 2022 - Actualidad","d":"Consultas Externas de Reumatología."},{"t":"Residencia de Mayores “Altos del Jontoya”","s":"","f":"1 diciembre 2022 – 31 octubre 2026.","d":""},{"t":"Asistencia Los Ángeles - Andaluza de Ambulancias","s":"","f":"1 julio 2025 – 31 octubre 2026","d":"Transporte de Pacientes Críticos"},{"t":"Adea","s":"","f":"1 noviembre 2026 – Actualidad","d":"Transporte de Pacientes Críticos"}]}],"extra":[{"titulo":"EXPERTOS UNIVERSITARIOS","items":[{"t":"Experto Universitario en el manejo del politraumatizado para Enfermería (Universidad Nebrija) (2021).","s":"","f":"","d":""},{"t":"Experto Universitario en cuidados en ventilación mecánica y vía aérea para enfermería (Universidad Nebrija) (2021).","s":"","f":"","d":""}]},{"titulo":"COMUNICACIONES","items":[{"t":"Trabajo científico · III Congreso en ciencia sanitaria · 9 julio 2020","s":"","f":"","d":"El niño con Leucodistrofia.\nSangre Dorada o Síndrome del Rh Nulo.\nTipos de accesos vasculares para la terapia de hemodialización del paciente.\nEstenosis del canal lumbar.\nManejo del paciente Anticoagulado.\nEnfermedad de Alzheimer: Epidemiología y Prevalencia.\nDiabetes gestacional: La importancia de su detección."}]},{"titulo":"PUBLICACIONES","items":[{"t":"Papel del ejercicio físico en pacientes con presencia de hipertensión Arterial (2020). – Capítulo en revista científica.","s":"","f":"","d":""},{"t":"Revisión sobre la adaptación de los servicios de Emergencias Sanitarias Extrahospitalarias de distintas regiones españolas a las nuevas directrices RCP en contexto COVID-19 (2021). – Libro completo.","s":"","f":"","d":""}]},{"titulo":"FORMACIÓN CONTINUADA","items":[{"t":"Advanced Medical Life Support (AMLS) – 2º Edición (2020).","s":"","f":"","d":""},{"t":"Curso de Actuación de enfermería ante los principales traumatismos de un politraumatizado (2020) – Logoss.","s":"","f":"","d":""},{"t":"Curso de Atención inicial al paciente politraumatizado (2020) – Logoss.","s":"","f":"","d":""},{"t":"Curso de Monitorización del paciente crítico (2020) – Logoss.","s":"","f":"","d":""},{"t":"PHTLS Prehospital Trauma Life Support 9ª Edición (2021).","s":"","f":"","d":""},{"t":"Instructor RCP Básica + DEA por la European Resuscitation Council (2021).","s":"","f":"","d":""},{"t":"PHTLS Prehospital Trauma Life Support – 10ª Edición (2024).","s":"","f":"","d":""}]},{"titulo":"DOCENCIA IMPARTIDA","items":[{"t":"Advanced Medical Life Support (AMLS)","s":"","f":"2020","d":"3º Edición"},{"t":"Electrocardiografía para médicos de atención primaria. ARRITMIAS: Diagnóstico y Tratamiento","s":"IAVANTE (Junta de Andalucía).","f":"2020 – 2022.","d":"6 horas – 13 Ediciones"},{"t":"Máster Universitario en Enfermería de Cuidados Críticos, Urgencias y Emergencias.","s":"","f":"– Actualidad.","d":"Taller SVIT y terapia eléctrica en SVA."},{"t":"Instituto de Emergencias y Seguridad Pública de Andalucía (IESPA)","s":"","f":"Cursos 2023/2024, 2024/2025.","d":"Primeros auxilios, SVB e inmovilización."},{"t":"Curso Soporte Vital Básico + DEA","s":"European Resuscitation Council","f":"","d":"Ediciones: 2 cursos en 2024, 4 cursos en 2025, 3 cursos en 2026."},{"t":"Prehospital Trauma Life Support (PHTLS)","s":"FormaMedical Consulting S.L.","f":"","d":"Ediciones: diciembre 2024, febrero 2025."},{"t":"Soporte Vital Avanzado","s":"European Resuscitation Council (ERC)","f":"","d":"Edición mayo 2026"},{"t":"Soporte Vital Avanzado","s":"Sistema Andaluz de Salud (SAS)","f":"","d":"Ediciones octubre 2025, diciembre 2025, mayo 2026, octubre 2026."},{"t":"Soporte Vital Inmediato","s":"European Resuscitation Council (ERC)","f":"","d":"Ediciones: octubre 2025, octubre 2026"},{"t":"Profesor de Atención al paciente FPGS Radioterapia y dosimetría.","s":"Instituto Metropolitano de Jaén.","f":"(septiembre 2026 – Actualidad)","d":"Módulo: Atención al paciente"}]}]};
+function cvSave(){
+  if(!online||!cvDoc)return;
+  clearTimeout(cvT);
+  cvT=setTimeout(()=>{cvDoc.set(clone(cvd)).catch(e=>{console.error(e);toast('No se pudo guardar en la nube');});},700);
+}
+function renderCv(force){
+  const box=$('#cv-ed');
+  const open=new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.id));
+  if(force)open.add(force);
+  let h='<label><span>Nombre</span><input data-h="nombre" value="'+esc(cvd.nombre)+'"></label>'
+   +'<label><span>Apellidos</span><input data-h="apellido" value="'+esc(cvd.apellido)+'"></label>'
+   +'<label><span>Subtítulos (uno por línea)</span><textarea data-h="sub" rows="3">'+esc(cvd.sub)+'</textarea></label>';
+  CV_G.forEach(([g,nm])=>{
+    h+='<h2 class="sec">'+nm+'</h2>';
+    cvd[g].forEach((s,si)=>{
+      const at=(i)=>'data-g="'+g+'" data-s="'+si+'"'+(i===undefined?'':' data-i="'+i+'"');
+      h+='<details data-id="'+s.id+'"'+(open.has(s.id)?' open':'')+'><summary>'+esc(s.titulo||'Nueva sección')+'</summary><div class="pad">'
+       +'<label><span>Título de la sección</span><input '+at()+' data-k="titulo" value="'+esc(s.titulo)+'"></label>';
+      s.items.forEach((it,ii)=>{
+        const rows=Math.min(8,Math.max(2,(it.d.match(/\n/g)||[]).length+1));
+        h+='<div class="line">'
+         +'<label><span>Título</span><input '+at(ii)+' data-k="t" value="'+esc(it.t)+'"></label>'
+         +'<label><span>Subtítulo o lugar</span><input '+at(ii)+' data-k="s" value="'+esc(it.s)+'"></label>'
+         +'<label><span>Fecha</span><input '+at(ii)+' data-k="f" value="'+esc(it.f)+'"></label>'
+         +'<label><span>Detalle (una línea por renglón)</span><textarea '+at(ii)+' data-k="d" rows="'+rows+'">'+esc(it.d)+'</textarea></label>'
+         +'<div style="display:flex;gap:18px"><button class="x" '+at(ii)+' data-a="iup" type="button">Subir</button><button class="x" '+at(ii)+' data-a="idn" type="button">Bajar</button><button class="x" '+at(ii)+' data-a="idel" type="button">Eliminar</button></div></div>';
+      });
+      h+='<button class="btn ghost small" '+at()+' data-a="iadd" type="button" style="margin-top:10px">Añadir elemento</button>'
+       +'<div style="display:flex;gap:18px;margin-top:6px"><button class="x" '+at()+' data-a="sup" type="button">Subir sección</button><button class="x" '+at()+' data-a="sdn" type="button">Bajar sección</button><button class="x" '+at()+' data-a="sdel" type="button">Eliminar sección</button></div></div></details>';
+    });
+    h+='<button class="btn ghost small" data-g="'+g+'" data-a="sadd" type="button" style="margin-top:14px">Añadir sección</button>';
+  });
+  box.innerHTML=h;
+}
+$('#cv-ed').addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.h){cvd[t.dataset.h]=t.value;cvSave();return;}
+  if(!t.dataset.k)return;
+  const s=cvd[t.dataset.g][+t.dataset.s];
+  if(t.dataset.i!==undefined)s.items[+t.dataset.i][t.dataset.k]=t.value;else s[t.dataset.k]=t.value;
+  if(t.dataset.k==='titulo')t.closest('details').querySelector('summary').textContent=t.value||'Nueva sección';
+  cvSave();
+});
+$('#cv-ed').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,g=b.dataset.g,si=+b.dataset.s,ii=+b.dataset.i;
+  const mv=(arr,i,d)=>{const j=i+d;if(j<0||j>=arr.length)return;const x=arr[i];arr[i]=arr[j];arr[j]=x;};
+  let force=null;
+  if(a==='sadd'){const s={id:uid(),titulo:'',items:[]};cvd[g].push(s);force=s.id;}
+  else{
+    const sec=cvd[g][si];force=sec.id;
+    if(a==='iadd')sec.items.push({id:uid(),t:'',s:'',f:'',d:''});
+    else if(a==='iup')mv(sec.items,ii,-1);
+    else if(a==='idn')mv(sec.items,ii,1);
+    else if(a==='idel'){if(!confirm('¿Eliminar este elemento?'))return;sec.items.splice(ii,1);}
+    else if(a==='sup')mv(cvd[g],si,-1);
+    else if(a==='sdn')mv(cvd[g],si,1);
+    else if(a==='sdel'){if(!confirm('¿Eliminar la sección «'+(sec.titulo||'sin título')+'»?'))return;cvd[g].splice(si,1);force=null;}
+  }
+  cvSave();renderCv(force);
+});
+function cvPrint(){
+  const sec=s=>(!s.titulo&&!s.items.length)?'':'<div class="pr-sec"><h3>'+esc(s.titulo)+'</h3>'+s.items.map(i=>'<div class="pr-it">'+(i.t?'<div class="pr-t">'+esc(i.t)+'</div>':'')+(i.s?'<div>'+esc(i.s)+'</div>':'')+(i.f?'<div class="pr-f">'+esc(i.f)+'</div>':'')+(i.d?'<div class="pr-d">'+esc(i.d)+'</div>':'')+'</div>').join('')+'</div>';
+  const subs=cvd.sub.split('\n').filter(x=>x.trim()).map(x=>'<div>'+esc(x)+'</div>').join('');
+  $('#cv-print').innerHTML='<div class="pr1"><aside class="pr-side">'+cvd.lateral.map(sec).join('')+'</aside><main><div class="pr-name"><b>'+esc(cvd.nombre)+'</b><span>'+esc(cvd.apellido)+'</span></div><div class="pr-sub">'+subs+'</div>'+cvd.principal.map(sec).join('')+'</main></div>'+(cvd.extra.length?'<div class="pr-extra">'+cvd.extra.map(sec).join('')+'</div>':'');
+}
+$('#cv-pdf').addEventListener('click',()=>{
+  cvPrint();
+  const old=document.title;document.title=('CV '+cvd.nombre+' '+cvd.apellido).trim();
+  window.addEventListener('afterprint',()=>{document.title=old;},{once:true});
+  window.print();
+});
+$('#cv-imp').addEventListener('click',()=>$('#cv-file').click());
+$('#cv-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(!Array.isArray(d.lateral)&&!Array.isArray(d.principal))throw 0;
+    if(!confirm('Se sustituirá el currículum actual por el del archivo. ¿Continuar?')){e.target.value='';return;}
+    cvd=cvNorm(d);cvSave();renderCv();toast('Currículum cargado');
+  }catch(err){console.error(err);toast('No se pudo cargar el archivo');}
+  e.target.value='';
+});
+
 /* ---------- navegación ---------- */
 function show(v){
-  ['new','hist','set'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
+  ['new','hist','set','cv'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(v==='hist')renderHist();
   if(v==='set')renderSet();
+  if(v==='cv')renderCv();
   if(v==='new'){fillSelects();$('#empty-warn').classList.toggle('hide',!!(db.clientes.length&&db.cuentas.length));$('#nif-warn').classList.toggle('hide',!!(db.emisor.nif||'').trim());redraw();}
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.v);window.scrollTo(0,0);}));
@@ -568,12 +699,13 @@ async function init(){
       user=await new Promise(res=>{btn.onclick=async()=>{try{const r=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());res(r.user);}catch(e){console.error(e);msg.textContent='No se pudo iniciar sesión. Inténtalo de nuevo.';}};});
       btn.classList.add('hide');msg.textContent='Cargando tus datos…';
     }
-    cfgDoc=fs.doc('users/'+user.uid+'/data/config');facCol=cfgDoc.collection('facturas');
+    cfgDoc=fs.doc('users/'+user.uid+'/data/config');facCol=cfgDoc.collection('facturas');cvDoc=fs.doc('users/'+user.uid+'/data/cv');
     const t=setTimeout(()=>{msg.textContent='Tarda más de lo normal… comprueba tu conexión.';},9000);
     const go=navigator.onLine?{}:{source:'cache'};
-    const [c,fsn]=await Promise.all([cfgDoc.get(go),facCol.get(go)]);
+    const [c,fsn,cvs]=await Promise.all([cfgDoc.get(go),facCol.get(go),cvDoc.get(go)]);
     clearTimeout(t);
     if(c.exists){const d=clone(c.data());db.emisor=Object.assign(db.emisor,d.emisor||{});db.clientes=d.clientes||[];db.cuentas=d.cuentas||[];db.ult=d.ult||{};}
+    cvd=cvNorm(cvs.exists?clone(cvs.data()):CV_SEED);
     db.facturas=fsn.docs.map(x=>({...clone(x.data()),id:x.id}));
     online=true;
   }catch(e){console.error(e);}
