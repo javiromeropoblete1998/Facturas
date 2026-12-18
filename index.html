@@ -49,7 +49,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 .hint{font-size:12px;color:var(--g3);margin:6px 0 0}
 .warn{border-left:3px solid var(--ink);padding:6px 12px;margin:0 0 20px;font-size:13px;color:var(--ink);background:#f5f5f5}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:3px solid var(--ink);display:flex;max-width:560px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;background:none;border:0;font:700 10px 'Mont',Arial,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:var(--g3);padding:17px 4px;cursor:pointer}
+nav button{flex:1;background:none;border:0;font:700 9.5px 'Mont',Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--g3);padding:17px 4px;cursor:pointer}
 nav button.on{color:var(--ink)}
 nav button.on::after{content:"";display:block;height:2px;background:var(--ink);margin:6px auto 0;width:28px}
 .hist{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:14px 0;font:inherit;cursor:pointer;color:var(--g1)}
@@ -100,6 +100,24 @@ body{padding:0;max-width:none}
 body>*:not(#cv-print){display:none!important}
 #cv-print{display:block}
 }
+input[type=color]{height:40px;padding:2px;border:1px solid var(--line)}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0}
+.tur-nav{display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px}
+.tur-nav b{font-size:15px;text-transform:capitalize}
+.tur-nav .x{font-size:18px;padding:8px 12px;letter-spacing:0}
+.tur-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.tw{text-align:center;font:700 9px 'Mont',Arial,sans-serif;letter-spacing:.1em;color:var(--g3);padding:4px 0}
+.td{min-height:64px;background:#fff;border:1px solid var(--line);padding:3px 2px;display:flex;flex-direction:column;align-items:stretch;gap:2px;cursor:pointer;font:inherit;color:var(--ink);min-width:0}
+.td i{font-style:normal;font-size:11px;font-weight:700;text-align:left;padding-left:2px}
+.td.fe i,.td.dom i{color:#b3261e}
+.td.hoy{border:2px solid var(--ink)}
+.td.sel{background:#ececec}
+.td b{font-size:9px;border-radius:2px;padding:1px 0;text-align:center;line-height:1.3;overflow:hidden}
+.td u{font-size:9px;text-decoration:none;text-align:center;color:var(--g3)}
+.bc,.tg{border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 10px;font:700 10px 'Mont',Arial,sans-serif;letter-spacing:.08em;cursor:pointer;margin:0 6px 6px 0}
+.bc.on{outline:2px solid var(--ink)}
+.tg.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
@@ -182,11 +200,33 @@ body>*:not(#cv-print){display:none!important}
   <p class="hint">El PDF se genera con la función de imprimir de tu navegador: elige «Guardar como PDF». Si no sale, abre la app en el navegador.</p>
   <input type="file" id="cv-file" accept="application/json,.json" class="hide">
 </section>
+<section id="v-tur" class="hide">
+  <h1 class="title"><span class="t">Turnos</span></h1>
+  <div class="chips" id="tur-tabs"><button data-m="cal" class="on" type="button">CALENDARIO</button><button data-m="cfg" type="button">CONFIGURAR</button></div>
+  <div id="tur-cal">
+    <div class="tur-nav"><button class="x" id="tur-prev" type="button">‹</button><b id="tur-mes"></b><button class="x" id="tur-next" type="button">›</button></div>
+    <div class="tur-grid" id="tur-grid"></div>
+    <div class="lab" style="margin:16px 0 8px">Pincel (toca días para poner o quitar)</div>
+    <div id="tur-brush"></div>
+    <div id="tur-day"></div>
+    <h2 class="sec">Resumen del mes</h2>
+    <div id="tur-sum"></div>
+  </div>
+  <div id="tur-cfg" class="hide">
+    <div id="tc"></div>
+    <h2 class="sec">Importar de Supershift</h2>
+    <p class="hint" style="margin:0 0 14px">En Supershift (Pro) exporta tus turnos al calendario del móvil; desde ese calendario exporta un archivo .ics y cárgalo aquí.</p>
+    <button class="btn ghost" id="ti-btn" type="button">Cargar archivo .ics</button>
+    <input type="file" id="ti-file" accept=".ics,text/calendar" class="hide">
+    <div id="ti-panel"></div>
+  </div>
+</section>
 <div id="cv-print"></div>
 
 <nav>
   <button data-v="new" class="on">Nueva</button>
   <button data-v="hist">Historial</button>
+  <button data-v="tur">Turnos</button>
   <button data-v="cv">CV</button>
   <button data-v="set">Ajustes</button>
 </nav>
@@ -673,13 +713,290 @@ $('#cv-file').addEventListener('change',async e=>{
   e.target.value='';
 });
 
+/* ---------- turnos ---------- */
+let turCfgDoc=null,turDiasDoc=null,turT1=null,turT2=null;
+let tcfg={trabajos:[],tipos:[],reglas:[],festivos:[]},tdias={};
+let tmes=(()=>{const d=new Date();return{y:d.getFullYear(),m:d.getMonth()};})();
+let tbrush=null,tsel=null,tmode='cal',tImp=null;
+const TC={tr:'trabajos',ti:'tipos',re:'reglas'};
+const PAL=['#d32f2f','#f06292','#ff8a65','#fbc02d','#388e3c','#0288d1','#7e57c2','#5d4037','#455a64','#00897b'];
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const tErr=e=>{console.error(e);toast('No se pudo guardar en la nube');};
+const tNormCfg=d=>{d=d||{};const a=k=>Array.isArray(d[k])?d[k]:[];return{trabajos:a('trabajos'),tipos:a('tipos'),reglas:a('reglas'),festivos:a('festivos')};};
+function tSaveCfg(){if(!online||!turCfgDoc)return;clearTimeout(turT1);turT1=setTimeout(()=>turCfgDoc.set(clone(tcfg)).catch(tErr),700);}
+function tSaveDias(){if(!online||!turDiasDoc)return;clearTimeout(turT2);turT2=setTimeout(()=>turDiasDoc.set({dias:clone(tdias)}).catch(tErr),700);}
+const tKey=(y,m,d)=>y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+const tAdd=(f,n)=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);return tKey(d.getFullYear(),d.getMonth(),d.getDate());};
+const tWd=f=>new Date(f+'T12:00:00').getDay();
+const tFest=f=>tcfg.festivos.some(x=>x.f===f);
+const tMin=s=>{const m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;};
+const tTipo=id=>tcfg.tipos.find(t=>t.id===id);
+const tH=h=>(Math.round(h*100)/100).toString().replace('.',',')+' h';
+const tHor=tp=>(tp.ini&&tp.fin)?tp.ini+'–'+tp.fin:(parseNum(tp.horas)?tH(parseNum(tp.horas)):'');
+function tTxt(c){const m=/^#([0-9a-f]{6})$/i.exec(c||'');if(!m)return '#fff';const n=parseInt(m[1],16),l=(0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))/255;return l>0.6?'#1a1a1a':'#fff';}
+function tSol(a,b,i,f){const w=f>i?[[i,f]]:[[i,1440],[0,f]];return w.reduce((s,x)=>s+Math.max(0,Math.min(b,x[1])-Math.max(a,x[0])),0);}
+function tCumple(r,f){const d=r.dias||[];if(!d.length)return true;return d.includes(tWd(f))||(d.includes('F')&&tFest(f));}
+function tSegs(tp,f){
+  const a=tMin(tp.ini);let b=tMin(tp.fin);
+  if(a!=null&&b!=null){if(b<=a)b+=1440;return b<=1440?[{f:f,a:a,b:b}]:[{f:f,a:a,b:1440},{f:tAdd(f,1),a:0,b:b-1440}];}
+  const h=parseNum(tp.horas);return h>0?[{f:f,a:0,b:Math.round(h*60)}]:[];
+}
+function tCalc(tp,f){
+  const segs=tSegs(tp,f),tot=segs.reduce((x,s)=>x+s.b-s.a,0);
+  const k=tot?Math.max(0,tot-(parseNum(tp.pausa)||0))/tot:0,h=tot*k/60,precio=parseNum(tp.precio);
+  const base=tp.modo==='fijo'?(tot?precio:0):round2(h*precio),plus=[];
+  tcfg.reglas.forEach(r=>{
+    if(r.on===false)return;
+    if((r.tipos||[]).length&&!r.tipos.includes(tp.id))return;
+    const fi=tMin(r.fi),ff=tMin(r.ff);let m=0,hit=false;
+    segs.forEach(s=>{if(!tCumple(r,s.f))return;const mm=(fi!=null&&ff!=null)?tSol(s.a,s.b,fi,ff):s.b-s.a;if(mm>0){m+=mm*k;hit=true;}});
+    if(!hit)return;
+    const val=parseNum(r.valor),vh=m/60;let imp=0;
+    if(r.modo==='hora')imp=vh*val;else if(r.modo==='pct')imp=base*(h>0?vh/h:0)*val/100;else imp=val;
+    plus.push({nombre:r.nombre||'Plus',imp:round2(imp)});
+  });
+  return{h:h,base:base,plus:plus,total:round2(base+plus.reduce((x,p)=>x+p.imp,0))};
+}
+function tResumen(y,m){
+  const n=new Date(y,m+1,0).getDate(),R={h:0,n:0,tot:0,tr:{},re:{},ti:{}};
+  for(let d=1;d<=n;d++){
+    const f=tKey(y,m,d);
+    (tdias[f]||[]).forEach(id=>{
+      const tp=tTipo(id);if(!tp)return;
+      const c=tCalc(tp,f),j=tp.trabajo||'',T=R.tr[j]||(R.tr[j]={h:0,n:0,tot:0});
+      T.h+=c.h;T.n++;T.tot+=c.total;R.h+=c.h;R.n++;R.tot+=c.total;
+      c.plus.forEach(p=>{R.re[p.nombre]=(R.re[p.nombre]||0)+p.imp;});
+      R.ti[tp.id]=(R.ti[tp.id]||0)+1;
+    });
+  }
+  return R;
+}
+function tRenderSum(){
+  const R=tResumen(tmes.y,tmes.m),box=$('#tur-sum');
+  if(!R.n){box.innerHTML='<p class="empty">Sin turnos este mes.</p>';return;}
+  let h='<div class="yt"><div class="big"><span>Total</span><span>'+eur(R.tot)+'</span></div><div><span>Horas</span><span>'+tH(R.h)+'</span></div><div><span>Turnos</span><span>'+R.n+'</span></div></div>';
+  const js=Object.keys(R.tr);
+  if(js.length){h+='<div class="lab" style="margin:16px 0 6px">Por trabajo</div><div class="yt">';
+    js.forEach(j=>{const tr=tcfg.trabajos.find(x=>x.id===j),T=R.tr[j],ob=tr?parseNum(tr.horasMes):0;
+      h+='<div><span>'+esc(tr?tr.nombre||'Sin nombre':'Sin trabajo')+'<br><small style="color:var(--g3)">'+tH(T.h)+(ob?' de '+tH(ob)+' ('+(T.h-ob>=0?'+':'')+tH(T.h-ob)+')':'')+'</small></span><span>'+eur(T.tot)+'</span></div>';});
+    h+='</div>';}
+  const rs=Object.keys(R.re);
+  if(rs.length){h+='<div class="lab" style="margin:16px 0 6px">Pluses incluidos</div><div class="yt">'+rs.map(k=>'<div><span>'+esc(k)+'</span><span>'+eur(R.re[k])+'</span></div>').join('')+'</div>';}
+  h+='<div class="lab" style="margin:16px 0 6px">Turnos</div><div class="yt">'+Object.keys(R.ti).map(id=>{const tp=tTipo(id);return '<div><span>'+esc(tp.nombre)+'</span><span>'+R.ti[id]+'</span></div>';}).join('')+'</div>';
+  box.innerHTML=h;
+}
+const tChip=tp=>'<button class="bc'+'" style="background:'+esc(tp.color||'#999')+';color:'+tTxt(tp.color)+';border-color:'+esc(tp.color||'#999')+'"';
+function tRenderCal(){
+  const y=tmes.y,m=tmes.m;
+  $('#tur-mes').textContent=MESES[m]+' '+y;
+  const off=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate(),hoy=today();
+  let h=['L','M','X','J','V','S','D'].map(x=>'<div class="tw">'+x+'</div>').join('');
+  for(let i=0;i<off;i++)h+='<div></div>';
+  for(let d=1;d<=n;d++){
+    const f=tKey(y,m,d),ids=tdias[f]||[];
+    h+='<button type="button" class="td'+(f===tsel?' sel':'')+(f===hoy?' hoy':'')+(tFest(f)?' fe':'')+(tWd(f)===0?' dom':'')+'" data-f="'+f+'"><i>'+d+'</i>'
+      +ids.slice(0,3).map(id=>{const tp=tTipo(id);return tp?'<b style="background:'+esc(tp.color||'#999')+';color:'+tTxt(tp.color)+'">'+esc(tp.corto||(tp.nombre||'').slice(0,2))+'</b>':'';}).join('')
+      +(ids.length>3?'<u>+'+(ids.length-3)+'</u>':'')+'</button>';
+  }
+  $('#tur-grid').innerHTML=h;
+  $('#tur-brush').innerHTML=tcfg.tipos.length?('<button type="button" class="bc'+(tbrush?'':' on')+'" data-b="">Ninguno</button>'+tcfg.tipos.map(tp=>tChip(tp)+' data-b="'+tp.id+'"'+(tbrush===tp.id?' style="outline:2px solid var(--ink);background:'+esc(tp.color||'#999')+';color:'+tTxt(tp.color)+'"':'')+' type="button">'+esc(tp.corto||tp.nombre)+'</button>').join('')):'<p class="hint">Primero crea tus tipos de turno en «Configurar».</p>';
+  tRenderDay();tRenderSum();
+}
+function tRenderDay(){
+  const box=$('#tur-day');
+  if(!tsel){box.innerHTML='';return;}
+  const ids=tdias[tsel]||[],fe=tcfg.festivos.find(x=>x.f===tsel),d=new Date(tsel+'T12:00:00');
+  let h='<h2 class="sec">'+esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))+(fe?' · '+esc(fe.n||'Festivo'):'')+'</h2>';
+  if(!ids.length)h+='<p class="hint" style="margin-bottom:10px">Sin turnos.</p>';
+  ids.forEach((id,k)=>{
+    const tp=tTipo(id);if(!tp)return;
+    const c=tCalc(tp,tsel);
+    h+='<div class="line"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(tp.nombre)+'</b><span>'+eur(c.total)+'</span></div><div class="hint">'+esc(tHor(tp))+' · '+tH(c.h)+' · base '+eur(c.base)+'</div>'
+      +c.plus.map(p=>'<div class="hint">+ '+esc(p.nombre)+' '+eur(p.imp)+'</div>').join('')+'<button class="x" data-a="rm" data-k="'+k+'" type="button">Quitar</button></div>';
+  });
+  if(tcfg.tipos.length)h+='<div class="lab" style="margin:14px 0 8px">Añadir turno</div>'+tcfg.tipos.map(tp=>tChip(tp)+' data-a="addt" data-id="'+tp.id+'" type="button">'+esc(tp.corto||tp.nombre)+' · '+esc(tp.nombre)+'</button>').join('');
+  box.innerHTML=h;
+}
+function tToggleDay(f,id){
+  const a=tdias[f]||(tdias[f]=[]),i=a.indexOf(id);
+  if(i>=0)a.splice(i,1);else a.push(id);
+  if(!a.length)delete tdias[f];
+  tSaveDias();
+}
+$('#tur-grid').addEventListener('click',e=>{
+  const b=e.target.closest('.td');if(!b)return;
+  tsel=b.dataset.f;
+  if(tbrush)tToggleDay(tsel,tbrush);
+  tRenderCal();
+});
+$('#tur-brush').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(!b)return;tbrush=b.dataset.b||null;tRenderCal();});
+$('#tur-day').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='addt'){const a=tdias[tsel]||(tdias[tsel]=[]);if(!a.includes(b.dataset.id))a.push(b.dataset.id);}
+  if(b.dataset.a==='rm'){const a=tdias[tsel]||[];a.splice(+b.dataset.k,1);if(!a.length)delete tdias[tsel];}
+  tSaveDias();tRenderCal();
+});
+$('#tur-prev').addEventListener('click',()=>{tmes.m--;if(tmes.m<0){tmes.m=11;tmes.y--;}tsel=null;tRenderCal();});
+$('#tur-next').addEventListener('click',()=>{tmes.m++;if(tmes.m>11){tmes.m=0;tmes.y++;}tsel=null;tRenderCal();});
+document.querySelectorAll('#tur-tabs button').forEach(b=>b.addEventListener('click',()=>{tmode=b.dataset.m;renderTur();}));
+function renderTur(){
+  document.querySelectorAll('#tur-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===tmode));
+  $('#tur-cal').classList.toggle('hide',tmode!=='cal');
+  $('#tur-cfg').classList.toggle('hide',tmode!=='cfg');
+  if(tmode==='cal')tRenderCal();else tRenderCfg();
+}
+
+/* ---- configuración ---- */
+const tF=(c,i,k,lab,val,type,extra)=>'<label><span>'+lab+'</span><input data-c="'+c+'" data-i="'+i+'" data-k="'+k+'" type="'+(type||'text')+'" value="'+esc(val==null?'':val)+'" '+(extra||'')+'></label>';
+const tS=(c,i,k,lab,val,opts)=>'<label><span>'+lab+'</span><select data-c="'+c+'" data-i="'+i+'" data-k="'+k+'">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(o[0])===String(val)?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select></label>';
+const tDet=(o,sum,c,i,inner,open)=>'<details data-id="'+o.id+'"'+(open.has(o.id)?' open':'')+'><summary>'+esc(sum)+'</summary><div class="pad">'+inner+'<button class="x" data-a="del" data-c="'+c+'" data-i="'+i+'" type="button">Eliminar</button></div></details>';
+const tTog=(c,i,k,v,lab,on)=>'<button type="button" class="tg'+(on?' on':'')+'" data-a="tog" data-c="'+c+'" data-i="'+i+'" data-k="'+k+'" data-v="'+esc(v)+'">'+esc(lab)+'</button>';
+function tRenderCfg(force){
+  const box=$('#tc');
+  const open=new Set([...box.querySelectorAll('details[open]')].map(d=>d.dataset.id));
+  if(force)open.add(force);
+  const btnAdd=(c,l)=>'<button class="btn ghost small" data-a="add" data-c="'+c+'" type="button" style="margin-top:14px">'+l+'</button>';
+  let h='<h2 class="sec" style="margin-top:0">Trabajos</h2><p class="hint" style="margin:0 0 6px">Para agrupar turnos (residencia, hospital…) y ver el total de cada uno.</p>';
+  tcfg.trabajos.forEach((t,i)=>{h+=tDet(t,t.nombre||'Nuevo trabajo','tr',i,tF('tr',i,'nombre','Nombre',t.nombre)+tF('tr',i,'horasMes','Horas objetivo al mes (opcional)',t.horasMes,'text','inputmode="decimal"'),open);});
+  h+=btnAdd('tr','Añadir trabajo');
+  h+='<h2 class="sec">Tipos de turno</h2>';
+  const optT=[['','Ninguno']].concat(tcfg.trabajos.map(t=>[t.id,t.nombre||'Sin nombre']));
+  tcfg.tipos.forEach((t,i)=>{h+=tDet(t,(t.corto?t.corto+' · ':'')+(t.nombre||'Nuevo turno'),'ti',i,
+    tF('ti',i,'nombre','Nombre',t.nombre)+'<div class="grid2">'+tF('ti',i,'corto','Abreviatura',t.corto,'text','maxlength="4"')+'<label><span>Color</span><input data-c="ti" data-i="'+i+'" data-k="color" type="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(t.color||'')?t.color:'#888888')+'"></label></div>'
+    +tS('ti',i,'trabajo','Trabajo',t.trabajo||'',optT)
+    +'<div class="grid2">'+tF('ti',i,'ini','Inicio',t.ini,'time')+tF('ti',i,'fin','Fin',t.fin,'time')+'</div>'
+    +'<div class="grid2">'+tF('ti',i,'pausa','Pausa no pagada (min)',t.pausa,'text','inputmode="numeric"')+tF('ti',i,'horas','Horas fijas (sin horario)',t.horas,'text','inputmode="decimal"')+'</div>'
+    +'<div class="grid2">'+tS('ti',i,'modo','Se paga',t.modo||'hora',[['hora','Por hora'],['fijo','Fijo por turno']])+tF('ti',i,'precio','Precio (€)',t.precio,'text','inputmode="decimal"')+'</div>',open);});
+  h+=btnAdd('ti','Añadir tipo de turno');
+  h+='<h2 class="sec">Pluses</h2><p class="hint" style="margin:0 0 6px">Se suman al sueldo base cuando el turno cumple las condiciones: días de la semana, festivos, turnos concretos o franja horaria (por ejemplo, nocturnidad).</p>';
+  const DIAS=[[1,'L'],[2,'M'],[3,'X'],[4,'J'],[5,'V'],[6,'S'],[0,'D'],['F','Festivo']];
+  tcfg.reglas.forEach((r,i)=>{h+=tDet(r,r.nombre||'Nuevo plus','re',i,
+    tF('re',i,'nombre','Nombre',r.nombre)+tS('re',i,'on','Activo',r.on===false?'0':'1',[['1','Sí'],['0','No']])
+    +'<div class="lab" style="margin:4px 0 8px">Días (vacío = todos)</div>'+DIAS.map(d=>tTog('re',i,'dias',d[0],d[1],(r.dias||[]).includes(d[0]))).join('')
+    +'<div class="lab" style="margin:10px 0 8px">Turnos (vacío = todos)</div>'+(tcfg.tipos.length?tcfg.tipos.map(t=>tTog('re',i,'tipos',t.id,t.corto||t.nombre,(r.tipos||[]).includes(t.id))).join(''):'<p class="hint">Aún no hay tipos de turno.</p>')
+    +'<div class="grid2" style="margin-top:8px">'+tF('re',i,'fi','Franja desde (opcional)',r.fi,'time')+tF('re',i,'ff','hasta',r.ff,'time')+'</div>'
+    +'<div class="grid2">'+tS('re',i,'modo','Tipo de plus',r.modo||'fijo',[['fijo','Fijo por turno (€)'],['hora','€ por hora'],['pct','% del sueldo base']])+tF('re',i,'valor','Valor',r.valor,'text','inputmode="decimal"')+'</div>',open);});
+  h+=btnAdd('re','Añadir plus');
+  h+='<h2 class="sec">Festivos</h2>';
+  const fs=tcfg.festivos.slice().sort((a,b)=>a.f<b.f?-1:1);
+  h+=fs.map(x=>'<div class="line" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span>'+esc(fmtDate(x.f))+' · '+esc(x.n||'Festivo')+'</span><button class="x" data-a="fdel" data-f="'+x.f+'" type="button">Quitar</button></div>').join('');
+  h+='<div class="grid2" style="margin-top:14px"><label><span>Fecha</span><input id="fe-f" type="date"></label><label><span>Nombre</span><input id="fe-n"></label></div>'
+    +'<button class="btn ghost small" data-a="fadd" type="button">Añadir festivo</button> <button class="btn ghost small" data-a="fload" type="button">Cargar festivos '+tmes.y+'</button>'
+    +'<p class="hint">Los festivos cargados son los nacionales y de Andalucía; revísalos y añade los locales.</p>';
+  box.innerHTML=h;
+}
+function tPascua(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return tKey(y,mes-1,dia);}
+function tFestivosAnio(y){
+  const L=[[0,1,'Año Nuevo'],[0,6,'Reyes'],[1,28,'Día de Andalucía'],[4,1,'Día del Trabajo'],[7,15,'Asunción'],[9,12,'Fiesta Nacional'],[10,1,'Todos los Santos'],[11,6,'Constitución'],[11,8,'Inmaculada'],[11,25,'Navidad']].map(x=>({f:tKey(y,x[0],x[1]),n:x[2]}));
+  const p=tPascua(y);L.push({f:tAdd(p,-3),n:'Jueves Santo'},{f:tAdd(p,-2),n:'Viernes Santo'});
+  return L;
+}
+function tSetField(t){
+  const c=t.dataset.c,k=t.dataset.k,o=tcfg[TC[c]][+t.dataset.i];if(!o)return;
+  o[k]=k==='on'?t.value==='1':t.value;
+  tSaveCfg();
+  const dt=t.closest('details'),sm=dt&&dt.querySelector('summary');
+  if(sm&&(k==='nombre'||k==='corto'))sm.textContent=c==='ti'?((o.corto?o.corto+' · ':'')+(o.nombre||'Nuevo turno')):(o.nombre||(c==='tr'?'Nuevo trabajo':'Nuevo plus'));
+  if(c==='tr'&&k==='nombre')document.querySelectorAll('#tc select[data-k="trabajo"] option[value="'+o.id+'"]').forEach(x=>{x.textContent=o.nombre||'Sin nombre';});
+}
+$('#tc').addEventListener('input',e=>{if(e.target.dataset.c)tSetField(e.target);});
+$('#tc').addEventListener('change',e=>{if(e.target.dataset.c)tSetField(e.target);});
+$('#tc').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,c=b.dataset.c,i=+b.dataset.i;let force=null;
+  if(a==='add'){
+    const o=c==='tr'?{id:uid(),nombre:'',horasMes:''}
+      :c==='ti'?{id:uid(),nombre:'',corto:'',color:PAL[tcfg.tipos.length%PAL.length],trabajo:'',ini:'',fin:'',pausa:'',horas:'',modo:'hora',precio:''}
+      :{id:uid(),nombre:'',on:true,dias:[],tipos:[],fi:'',ff:'',modo:'fijo',valor:''};
+    tcfg[TC[c]].push(o);force=o.id;
+  }else if(a==='del'){
+    const o=tcfg[TC[c]][i];
+    if(!confirm('¿Eliminar «'+(o.nombre||'sin nombre')+'»?'+(c==='ti'?' También se quitará de los días donde lo hayas puesto.':'')))return;
+    tcfg[TC[c]].splice(i,1);
+    if(c==='tr')tcfg.tipos.forEach(t=>{if(t.trabajo===o.id)t.trabajo='';});
+    if(c==='ti'){tcfg.reglas.forEach(r=>{r.tipos=(r.tipos||[]).filter(x=>x!==o.id);});Object.keys(tdias).forEach(f=>{tdias[f]=tdias[f].filter(x=>x!==o.id);if(!tdias[f].length)delete tdias[f];});if(tbrush===o.id)tbrush=null;tSaveDias();}
+  }else if(a==='tog'){
+    const o=tcfg[TC[c]][i],k=b.dataset.k,v=(k==='dias'&&b.dataset.v!=='F')?+b.dataset.v:b.dataset.v,arr=o[k]||(o[k]=[]),j=arr.indexOf(v);
+    if(j>=0)arr.splice(j,1);else arr.push(v);force=o.id;
+  }else if(a==='fadd'){
+    const f=$('#fe-f').value;if(!f){toast('Elige la fecha');return;}
+    if(!tFest(f))tcfg.festivos.push({f:f,n:$('#fe-n').value.trim()});
+  }else if(a==='fdel'){tcfg.festivos=tcfg.festivos.filter(x=>x.f!==b.dataset.f);}
+  else if(a==='fload'){
+    let n=0;tFestivosAnio(tmes.y).forEach(x=>{if(!tFest(x.f)){tcfg.festivos.push(x);n++;}});
+    toast(n+' festivos añadidos');
+  }
+  tSaveCfg();tRenderCfg(force);
+});
+
+/* ---- importar .ics (Supershift → calendario → .ics) ---- */
+function tIcsDt(v){
+  const m=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec((v||'').trim());
+  if(!m)return null;
+  if(m[4]===undefined)return{f:m[1]+'-'+m[2]+'-'+m[3],all:true};
+  const d=m[7]?new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])):new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+  return{f:tKey(d.getFullYear(),d.getMonth(),d.getDate()),hm:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),all:false};
+}
+function tParseIcs(txt){
+  const out={};let cur=null;
+  txt.replace(/\r?\n[ \t]/g,'').split(/\r?\n/).forEach(l=>{
+    if(l==='BEGIN:VEVENT'){cur={};return;}
+    if(l==='END:VEVENT'){
+      if(cur&&cur.t&&cur.s){
+        const s=tIcsDt(cur.s),e=cur.e?tIcsDt(cur.e):null;
+        if(s){const g=out[cur.t]||(out[cur.t]={n:0,evs:[]});g.n++;g.evs.push(s.all?{all:true,f:s.f,f2:e&&e.all?e.f:null}:{all:false,f:s.f,ini:s.hm,fin:e&&!e.all?e.hm:''});}
+      }
+      cur=null;return;
+    }
+    if(!cur)return;
+    const i=l.indexOf(':');if(i<0)return;
+    const k=l.slice(0,i).split(';')[0].toUpperCase(),v=l.slice(i+1);
+    if(k==='SUMMARY')cur.t=v.replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\n/gi,' ').trim();
+    else if(k==='DTSTART')cur.s=v;else if(k==='DTEND')cur.e=v;
+  });
+  return out;
+}
+function tRenderImp(){
+  const box=$('#ti-panel'),ks=Object.keys(tImp||{});
+  if(!ks.length){box.innerHTML='<p class="hint">No se han encontrado eventos en el archivo.</p>';return;}
+  box.innerHTML='<div class="lab" style="margin:18px 0 8px">Elige qué importar</div>'+ks.sort().map((k,i)=>{
+    const ex=tcfg.tipos.some(x=>(x.nombre||'').trim().toLowerCase()===k.toLowerCase());
+    return '<label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" data-t="'+i+'" checked style="width:auto"><span style="margin:0;font-weight:300;letter-spacing:0;text-transform:none;font-size:14px">'+esc(k)+' · '+tImp[k].n+(ex?'':' (tipo nuevo)')+'</span></label>';
+  }).join('')+'<button class="btn" id="ti-go" type="button" style="margin-top:10px">Importar seleccionados</button><button class="btn ghost" id="ti-no" type="button">Cancelar</button>';
+  const sorted=ks.sort();
+  $('#ti-go').onclick=()=>{
+    const sel=sorted.filter((k,i)=>box.querySelector('input[data-t="'+i+'"]').checked);
+    let nuevos=0,nd=0;
+    sel.forEach(t=>{
+      const g=tImp[t];
+      let tp=tcfg.tipos.find(x=>(x.nombre||'').trim().toLowerCase()===t.toLowerCase());
+      if(!tp){const e0=g.evs.find(e=>!e.all);tp={id:uid(),nombre:t,corto:t.slice(0,2).toUpperCase(),color:PAL[tcfg.tipos.length%PAL.length],trabajo:'',ini:e0?e0.ini:'',fin:e0?e0.fin:'',pausa:'',horas:'',modo:'hora',precio:''};tcfg.tipos.push(tp);nuevos++;}
+      g.evs.forEach(e=>{
+        const fs=[];
+        if(e.all&&e.f2){for(let f=e.f,n=0;f<e.f2&&n<400;f=tAdd(f,1),n++)fs.push(f);if(!fs.length)fs.push(e.f);}else fs.push(e.f);
+        fs.forEach(f=>{const a=tdias[f]||(tdias[f]=[]);if(!a.includes(tp.id)){a.push(tp.id);nd++;}});
+      });
+    });
+    tSaveCfg();tSaveDias();tImp=null;box.innerHTML='';tRenderCfg();
+    toast(nd+' turnos importados'+(nuevos?' · '+nuevos+' tipos nuevos (pon sus precios)':''));
+  };
+  $('#ti-no').onclick=()=>{tImp=null;box.innerHTML='';};
+}
+$('#ti-btn').addEventListener('click',()=>$('#ti-file').click());
+$('#ti-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{tImp=tParseIcs(await f.text());tRenderImp();}catch(err){console.error(err);toast('No se pudo leer el archivo');}
+  e.target.value='';
+});
+
 /* ---------- navegación ---------- */
 function show(v){
-  ['new','hist','set','cv'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
+  ['new','hist','set','cv','tur'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(v==='hist')renderHist();
   if(v==='set')renderSet();
   if(v==='cv')renderCv();
+  if(v==='tur')renderTur();
   if(v==='new'){fillSelects();$('#empty-warn').classList.toggle('hide',!!(db.clientes.length&&db.cuentas.length));$('#nif-warn').classList.toggle('hide',!!(db.emisor.nif||'').trim());redraw();}
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.v);window.scrollTo(0,0);}));
@@ -699,13 +1016,15 @@ async function init(){
       user=await new Promise(res=>{btn.onclick=async()=>{try{const r=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());res(r.user);}catch(e){console.error(e);msg.textContent='No se pudo iniciar sesión. Inténtalo de nuevo.';}};});
       btn.classList.add('hide');msg.textContent='Cargando tus datos…';
     }
-    cfgDoc=fs.doc('users/'+user.uid+'/data/config');facCol=cfgDoc.collection('facturas');cvDoc=fs.doc('users/'+user.uid+'/data/cv');
+    cfgDoc=fs.doc('users/'+user.uid+'/data/config');facCol=cfgDoc.collection('facturas');cvDoc=fs.doc('users/'+user.uid+'/data/cv');turCfgDoc=fs.doc('users/'+user.uid+'/data/turnosCfg');turDiasDoc=fs.doc('users/'+user.uid+'/data/turnosDias');
     const t=setTimeout(()=>{msg.textContent='Tarda más de lo normal… comprueba tu conexión.';},9000);
     const go=navigator.onLine?{}:{source:'cache'};
-    const [c,fsn,cvs]=await Promise.all([cfgDoc.get(go),facCol.get(go),cvDoc.get(go)]);
+    const [c,fsn,cvs,tcs,tds]=await Promise.all([cfgDoc.get(go),facCol.get(go),cvDoc.get(go),turCfgDoc.get(go),turDiasDoc.get(go)]);
     clearTimeout(t);
     if(c.exists){const d=clone(c.data());db.emisor=Object.assign(db.emisor,d.emisor||{});db.clientes=d.clientes||[];db.cuentas=d.cuentas||[];db.ult=d.ult||{};}
     cvd=cvNorm(cvs.exists?clone(cvs.data()):CV_SEED);
+    if(tcs.exists)tcfg=tNormCfg(clone(tcs.data()));
+    if(tds.exists)tdias=clone(tds.data()).dias||{};
     db.facturas=fsn.docs.map(x=>({...clone(x.data()),id:x.id}));
     online=true;
   }catch(e){console.error(e);}
