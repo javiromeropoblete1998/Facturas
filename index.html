@@ -143,10 +143,9 @@ body>*:not(#cv-print){display:none!important}
 
   <div class="tot" id="tot"></div>
 
-  <h2 class="sec">Vista previa</h2>
-  <div class="prev"><canvas id="cv" aria-label="Vista previa de la factura"></canvas></div>
-  <p class="hint">Toca la vista previa para verla grande.</p>
-  <div style="margin-top:18px">
+  <div class="prev hide"><canvas id="cv" aria-label="Vista previa de la factura"></canvas></div>
+  <div style="margin-top:22px">
+    <button class="btn ghost" id="b-prev" type="button">Vista previa</button>
     <button class="btn" id="b-mail" type="button">Enviar por correo al pagador</button>
     <p class="hint" id="mail-note"></p>
     <button class="btn ghost" id="b-share" type="button">Compartir PDF</button>
@@ -760,55 +759,93 @@ async function cvCanvases(){
   const meas=document.createElement('canvas').getContext('2d');
   const wrap=(text,f,mw)=>{meas.font=f;const out=[];String(text).split('\n').forEach(par=>{let line='';par.split(/\s+/).filter(Boolean).forEach(w=>{const t=line?line+' '+w:w;if(!line||meas.measureText(t).width<=mw)line=t;else{out.push(line);line=w;}});out.push(line);});return out;};
   const spT=(x,t,px,py,sp)=>{let cx=px;for(const ch of t){x.fillText(ch,cx,py);cx+=x.measureText(ch).width+sp;}};
-  class Flow{
-    constructor(slot,top,dry,bot){this.slot=slot;this.n=0;this.top=top;this.y=top;this.dry=dry;this.bot=bot||(H-M);this.s=slot(0);if(!dry)page(this.s.pg);}
-    put(h,draw){
-      if(this.y+h>this.bot&&this.y>this.top){this.n++;this.s=this.slot(this.n);if(!this.dry)page(this.s.pg);this.y=this.top;}
-      if(!this.dry)draw(page(this.s.pg).x,this.s.x,this.y,this.s.w);
-      this.y+=h;
-    }
-  }
   const itemRows=(it,w)=>{
     const r=[],add=(txt,wt,sz,col)=>wrap(txt,F(wt,sz),w).forEach(l=>r.push([l,F(wt,sz),col,sz*1.4*pt]));
     if(it.t)add(it.t,700,9.5,INK);if(it.s)add(it.s,300,9.5,INK);if(it.f)add(it.f,300,8.5,GR);if(it.d)add(it.d,300,9.5,INK);
     return r;
   };
-  const itemH=r=>r.reduce((a,q)=>a+q[3],0)+2.5*mm;
   const drawRows=(x,r,px,py)=>{let y=py;r.forEach(q=>{x.font=q[1];x.fillStyle=q[2];x.fillText(q[0],px,y+q[3]/2);y+=q[3];});};
-  const headTxt=8.5*1.4*pt,headH=headTxt+1.5*mm+3+2.5*mm;
+  const headTxt=8.5*1.4*pt;
   const drawHead=(x,t,px,py,w)=>{x.font=F(700,8.5);x.fillStyle=INK;spT(x,(t||'').toUpperCase(),px,py+headTxt/2,0.2*8.5*pt);x.fillRect(px,py+headTxt+1.5*mm,w,3);};
-  const section=(flow,s)=>{
-    if(!s.titulo&&!s.items.length)return;
-    const w=flow.s.w;
-    if(!s.items.length)flow.put(headH,(x,px,py,ww)=>drawHead(x,s.titulo,px,py,ww));
-    s.items.forEach((it,i)=>{
-      const r=itemRows(it,w),h=itemH(r);
-      if(i===0)flow.put(headH+h,(x,px,py,ww)=>{drawHead(x,s.titulo,px,py,ww);drawRows(x,r,px,py+headH);});
-      else flow.put(h,(x,px,py)=>drawRows(x,r,px,py));
-    });
-    flow.y+=2.5*mm;
-  };
-  const sideW=62*mm,gap=8*mm,mainX=M+sideW+gap,mainW=W-M-mainX;
-  const side=new Flow(n=>({pg:n,x:M,w:sideW-6*mm}),M);
-  const main=new Flow(n=>({pg:n,x:mainX,w:mainW}),M);
-  if(fimg){const pw=49*mm,ph=Math.min(pw*fimg.height/fimg.width,72*mm);page(0).x.drawImage(fimg,M+(sideW-6*mm-pw)/2,M,pw,ph);side.y=M+ph+12*mm;}
+  const BOT=H-M,sideW=62*mm,gap=8*mm,mainX=M+sideW+gap,mainW=W-M-mainX,colW=(W-2*M-10*mm)/2,colH=BOT-M;
   const lh=26*1.05*pt,subs=(cvd.sub||'').split('\n').filter(x=>x.trim()),subH=8*1.4*pt;
-  main.put(lh*2+4*mm+subs.length*subH+6*mm,(x,px,py)=>{
-    x.fillStyle=INK;x.font=F(700,26);spT(x,cvd.nombre||'',px,py+lh/2,0.12*26*pt);
-    x.font=F(300,26);spT(x,cvd.apellido||'',px,py+lh*1.5,0.12*26*pt);
-    x.font=F(700,8);subs.forEach((s,i)=>spT(x,s,px,py+lh*2+4*mm+(i+0.5)*subH,0.16*8*pt));
-  });
-  cvd.lateral.forEach(s=>section(side,s));
-  cvd.principal.forEach(s=>section(main,s));
-  if(side.s.pg===0&&side.y>M){const x=page(0).x;x.fillStyle='#cfcfcf';x.fillRect(M+sideW,M,2,side.y-M);}
-  const extra=cvd.extra.filter(s=>s.titulo||s.items.length);
-  if(extra.length){
-    const base=Math.max(side.s.pg,main.s.pg)+1,colW=(W-2*M-10*mm)/2;
-    const slot=n=>({pg:base+Math.floor(n/2),x:M+(n%2)*(colW+10*mm),w:colW});
-    const dry=new Flow(slot,M,true,1e9);extra.forEach(s=>section(dry,s));
-    const bot=Math.min(H-M,M+(dry.y-M)/2+14*mm);
-    const ex=new Flow(slot,M,false,bot);extra.forEach(s=>section(ex,s));
-  }
+  /* Maqueta con espaciado c (1 = normal). Reparte el contenido sin dejar elementos sueltos. */
+  const plan=c=>{
+    const cmds=[];let maxPg=0;
+    const rec=(pg,fn)=>{cmds.push({pg:pg,fn:fn});if(pg>maxPg)maxPg=pg;};
+    const itemGap=2.5*mm*c,secGap=2.5*mm*c,headH=headTxt+1.5*mm+3+2.5*mm*c;
+    const sizes=(s,w)=>s.items.map(it=>{const r=itemRows(it,w);return{r:r,h:r.reduce((a,q)=>a+q[3],0)};});
+    const fill=(col,secs)=>{
+      const left=[];let full=false;
+      secs.forEach(s=>{
+        if(!s.titulo&&!s.items.length)return;
+        if(full){left.push(s);return;}
+        const sz=sizes(s,col.w);
+        if(!sz.length){
+          if(col.y+headH>col.bot&&col.y>col.top){full=true;left.push(s);return;}
+          const yy=col.y;rec(col.pg,x=>drawHead(x,s.titulo,col.x,yy,col.w));col.y+=headH+secGap;return;
+        }
+        for(let k=0;k<sz.length;k++){
+          const need=sz[k].h+(k===0?headH:0);
+          if(col.y+need>col.bot&&col.y>col.top){full=true;left.push({titulo:s.titulo,items:s.items.slice(k),cont:k>0||!!s.cont});return;}
+          const yy=col.y,r=sz[k].r,hd=k===0;
+          rec(col.pg,x=>{if(hd)drawHead(x,s.titulo,col.x,yy,col.w);drawRows(x,r,col.x,yy+(hd?headH:0));});
+          col.y+=need+itemGap;
+        }
+        col.y+=secGap-itemGap;
+      });
+      return left;
+    };
+    let sideY=M;
+    if(fimg){const pw=49*mm,ph=Math.min(pw*fimg.height/fimg.width,72*mm);rec(0,x=>x.drawImage(fimg,M+(sideW-6*mm-pw)/2,M,pw,ph));sideY=M+ph+12*mm;}
+    const side={pg:0,x:M,w:sideW-6*mm,top:M,y:sideY,bot:BOT},main={pg:0,x:mainX,w:mainW,top:M,y:M,bot:BOT};
+    rec(0,x=>{
+      x.fillStyle=INK;x.font=F(700,26);spT(x,cvd.nombre||'',mainX,M+lh/2,0.12*26*pt);
+      x.font=F(300,26);spT(x,cvd.apellido||'',mainX,M+lh*1.5,0.12*26*pt);
+      x.font=F(700,8);subs.forEach((s,i)=>spT(x,s,mainX,M+lh*2+4*mm+(i+0.5)*subH,0.16*8*pt));
+    });
+    main.y+=lh*2+4*mm+subs.length*subH+6*mm;
+    const lSide=fill(side,cvd.lateral),lMain=fill(main,cvd.principal);
+    const ruleH=Math.max(side.y-M-secGap,0);
+    if(ruleH>0)rec(0,x=>{x.fillStyle='#cfcfcf';x.fillRect(M+sideW,M,2,ruleH);});
+    const rest=lSide.concat(lMain).concat(cvd.extra.filter(s=>s.titulo||s.items.length));
+    if(rest.length){
+      const bl=[];
+      rest.forEach(s=>{
+        const sz=sizes(s,colW);
+        if(!sz.length)bl.push({s:s,k:0,r:null,h:0,gap:secGap});
+        else sz.forEach((z,k)=>bl.push({s:s,k:k,r:z.r,h:z.h,gap:k===sz.length-1?secGap:itemGap}));
+      });
+      const pack=lim=>{
+        const cols=[];let cur=null;
+        bl.forEach(b=>{
+          const f0=b.k===0||!cur||!cur.list.length;
+          if(cur&&cur.list.length&&cur.y+b.h+(f0?headH:0)>lim){cols.push(cur);cur=null;}
+          if(!cur)cur={y:0,list:[]};
+          const first=b.k===0||!cur.list.length;
+          cur.list.push({b:b,head:first,y:cur.y});
+          cur.y+=b.h+(first?headH:0)+b.gap;
+        });
+        if(cur)cols.push(cur);
+        return cols;
+      };
+      const P=Math.ceil(pack(colH).length/2);
+      let lim=colH;
+      for(let L=colH*0.3;L<colH;L+=1.5*mm){if(pack(L).length<=2*P){lim=L;break;}}
+      pack(lim).forEach((col,j)=>{
+        const pg=1+Math.floor(j/2),cx=M+(j%2)*(colW+10*mm);
+        col.list.forEach(e=>{
+          const b=e.b,yy=M+e.y,cont=b.k>0||!!b.s.cont;
+          rec(pg,x=>{if(e.head)drawHead(x,b.s.titulo+(cont?' (cont.)':''),cx,yy,colW);if(b.r)drawRows(x,b.r,cx,yy+(e.head?headH:0));});
+        });
+      });
+    }
+    return{cmds:cmds,n:maxPg+1};
+  };
+  /* Solo se afloja el espacio entre elementos (nunca la letra) y solo si así se ahorra una página. */
+  const opts=[1,0.85,0.7,0.55,0.4].map(c=>plan(c)),minN=Math.min(...opts.map(p=>p.n)),best=opts.find(p=>p.n===minN);
+  for(let i=0;i<best.n;i++)page(i);
+  best.cmds.forEach(m=>m.fn(page(m.pg).x));
   return pages.map(p=>p.c);
 }
 async function pdfFromCanvases(cs){
@@ -877,6 +914,16 @@ async function cvVista(){
 $('#cv-prevbtn').addEventListener('click',()=>{const o=$('#cvprev');o.classList.remove('big');o.classList.add('on');o.querySelector('.sc').scrollTop=0;cvVista();});
 $('#cvp-close').addEventListener('click',()=>{$('#cvprev').classList.remove('on');pvN++;});
 $('#cvp-pages').addEventListener('click',e=>{if(e.target.closest('canvas'))$('#cvprev').classList.toggle('big');});
+$('#b-prev').addEventListener('click',async()=>{
+  const o=$('#cvprev');o.classList.remove('big');o.classList.add('on');o.querySelector('.sc').scrollTop=0;
+  const box=$('#cvp-pages'),n=++pvN;box.innerHTML='<p class="hint">Creando vista previa…</p>';
+  try{
+    while(drawing)await new Promise(r=>setTimeout(r,30));
+    await draw();if(n!==pvN)return;
+    const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);
+    box.innerHTML='';const w=document.createElement('div');w.className='pg';w.appendChild(c);box.appendChild(w);
+  }catch(e){console.error(e);box.innerHTML='<p class="hint">No se pudo crear la vista previa</p>';}
+});
 $('#cv-imp').addEventListener('click',()=>$('#cv-file').click());
 $('#cv-file').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
